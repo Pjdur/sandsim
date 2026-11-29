@@ -224,49 +224,64 @@
       return grid[y * WIDTH + x];
     }
 
-    function explode(cx, cy, radius = 12) {
+    const blastQueue = [];
+    const queued = new Uint8Array(WIDTH * HEIGHT);
+    
+    function enqueueExplosion(x, y, radius = 12) {
+      if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return;
+      const idx = y * WIDTH + x;
+      if (queued[idx]) return;
+      queued[idx] = 1;
+      blastQueue.push({ x, y, radius });
+    }
+    
+    function explode(initialX, initialY, initialRadius = 12) {
+      enqueueExplosion(initialX, initialY, initialRadius);
       shakeFrames = Math.max(shakeFrames, 6);
-      const centerIdx = cy * WIDTH + cx;
-      grid[centerIdx] = FIRE;
-      colorGrid[centerIdx] = 0xff88eeff;
-      life[centerIdx] = 20;
-      updated[centerIdx] = 1;
-
-      for (let dy = -radius; dy <= radius; dy++) {
-        for (let dx = -radius; dx <= radius; dx++) {
-          const distSq = dx * dx + dy * dy;
-          if (distSq > radius * radius) continue;
-
-          const nx = cx + dx;
-          const ny = cy + dy;
-          if (nx < 0 || nx >= WIDTH || ny < 0 || ny >= HEIGHT) continue;
-
-          const ni = ny * WIDTH + nx;
-          const target = grid[ni];
-          const distRatio = Math.sqrt(distSq) / radius;
-
-          // Chain-detonate nearby gunpowder
-          if (target === GUNPOWDER) {
-            explode(nx, ny, radius);
-            continue;
-          }
-
-          // Wood survives near the outer edge of the blast, otherwise gets blown apart
-          if (target === WOOD && distRatio > 0.55 && Math.random() < 0.7) {
-            continue;
-          }
-
-          if (Math.random() < 1.1 - distRatio) {
-            const spawnSmoke = distRatio > 0.65 && Math.random() < 0.5;
-            grid[ni] = spawnSmoke ? SMOKE : FIRE;
-            colorGrid[ni] = spawnSmoke
-              ? varyColor(BASE_COLORS[SMOKE], 20)
-              : varyColor(distRatio < 0.35 ? 0xff99ffff : 0xff2255ff, 25);
-            life[ni] = spawnSmoke ? 35 + ((Math.random() * 30) | 0) : 12 + ((Math.random() * 22) | 0);
-            updated[ni] = 1;
+    
+      while (blastQueue.length > 0) {
+        const { x: cx, y: cy, radius } = blastQueue.shift();
+    
+        for (let dy = -radius; dy <= radius; dy++) {
+          for (let dx = -radius; dx <= radius; dx++) {
+            const distSq = dx * dx + dy * dy;
+            if (distSq > radius * radius) continue;
+    
+            const nx = cx + dx;
+            const ny = cy + dy;
+            if (nx < 0 || nx >= WIDTH || ny < 0 || ny >= HEIGHT) continue;
+    
+            const ni = ny * WIDTH + nx;
+            const target = grid[ni];
+            const distRatio = Math.sqrt(distSq) / radius;
+    
+            // Chain-detonate nearby gunpowder via queue (no stack overflow!)
+            if (target === GUNPOWDER) {
+              grid[ni] = FIRE;
+              life[ni] = 10 + ((Math.random() * 12) | 0);
+              updated[ni] = 1;
+              enqueueExplosion(nx, ny, radius);
+              continue;
+            }
+    
+            if (target === WOOD && distRatio > 0.55 && Math.random() < 0.7) {
+              continue;
+            }
+    
+            if (Math.random() < 1.1 - distRatio) {
+              const spawnSmoke = distRatio > 0.65 && Math.random() < 0.5;
+              grid[ni] = spawnSmoke ? SMOKE : FIRE;
+              colorGrid[ni] = spawnSmoke
+                ? varyColor(BASE_COLORS[SMOKE], 20)
+                : varyColor(distRatio < 0.35 ? 0xff99ffff : 0xff2255ff, 25);
+              life[ni] = spawnSmoke ? 35 + ((Math.random() * 30) | 0) : 12 + ((Math.random() * 22) | 0);
+              updated[ni] = 1;
+            }
           }
         }
       }
+    
+      queued.fill(0);
     }
 
     function step() {
