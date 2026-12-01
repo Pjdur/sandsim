@@ -4,55 +4,114 @@
   <meta charset="UTF-8" />
   <title>Falling Sand Simulation</title>
   <style>
+    * {
+      box-sizing: border-box;
+    }
     body {
       margin: 0;
       background: #121216;
       color: #eee;
-      font-family: system-ui, sans-serif;
+      font-family: system-ui, -apple-system, sans-serif;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       min-height: 100vh;
       user-select: none;
+      padding: 16px;
     }
-    .toolbar {
+    .top-bar {
       display: flex;
       gap: 8px;
       margin-bottom: 12px;
       flex-wrap: wrap;
       align-items: center;
       justify-content: center;
-      max-width: 860px;
     }
-    button {
+    .workspace {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .sidebar {
+      width: 170px;
+      background: #1a1a21;
+      border: 2px solid #2e2e38;
+      border-radius: 6px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .sidebar-title {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #9da0ae;
+      margin-bottom: 4px;
+      font-weight: 700;
+    }
+    .el-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      text-align: left;
       background: #25252e;
       color: #eee;
       border: 2px solid transparent;
-      padding: 6px 14px;
+      padding: 7px 10px;
       border-radius: 6px;
       cursor: pointer;
       font-weight: 600;
+      font-size: 14px;
     }
-    button:hover {
+    .el-btn:hover {
       background: #2f2f3a;
     }
-    button.active {
+    .el-btn.active {
       border-color: #fff;
       background: #353542;
     }
-    .divider {
-      width: 1px;
-      height: 22px;
-      background: #2e2e38;
-      margin: 0 2px;
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .key-hint {
+      margin-left: auto;
+      font-size: 11px;
+      color: #8b8e9c;
+      font-weight: 500;
+    }
+    button.ctrl-btn {
+      background: #25252e;
+      color: #eee;
+      border: 2px solid transparent;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    button.ctrl-btn:hover {
+      background: #2f2f3a;
+    }
+    button.ctrl-btn.active {
+      border-color: #fff;
+      background: #353542;
     }
     canvas {
       border: 2px solid #2e2e38;
-      border-radius: 4px;
+      border-radius: 6px;
       image-rendering: pixelated;
       cursor: crosshair;
       background: #0b0b0e;
+      display: block;
     }
     .status {
       margin-top: 8px;
@@ -63,25 +122,46 @@
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <button data-el="1" class="active">Sand</button>
-    <button data-el="2">Water</button>
-    <button data-el="3">Fire</button>
-    <button data-el="4">Wood</button>
-    <button data-el="6">Gunpowder</button>
-    <button data-el="7">Gold</button>
-    <button data-el="0">Eraser</button>
-    <label style="margin-left: 4px; font-size: 14px;">
+  <div class="top-bar">
+    <label style="font-size: 14px; display: flex; align-items: center; gap: 6px;">
       Brush: <input id="brush" type="range" min="1" max="12" value="4" />
     </label>
-    <div class="divider"></div>
-    <button id="pause">Pause</button>
-    <button id="stepBtn">Step</button>
-    <button id="save">Save</button>
-    <button id="load">Load</button>
-    <button id="clear">Clear</button>
+    <button id="pause" class="ctrl-btn">Pause</button>
+    <button id="stepBtn" class="ctrl-btn">Step</button>
+    <button id="save" class="ctrl-btn">Save</button>
+    <button id="load" class="ctrl-btn">Load</button>
+    <button id="clear" class="ctrl-btn">Clear</button>
   </div>
-  <canvas id="sim"></canvas>
+
+  <div class="workspace">
+    <canvas id="sim"></canvas>
+
+    <aside class="sidebar">
+      <div class="sidebar-title">Elements</div>
+      <button class="el-btn active" data-el="1">
+        <span class="swatch" style="background: #e6c958;"></span>Sand<span class="key-hint">1</span>
+      </button>
+      <button class="el-btn" data-el="2">
+        <span class="swatch" style="background: #348ceb;"></span>Water<span class="key-hint">2</span>
+      </button>
+      <button class="el-btn" data-el="3">
+        <span class="swatch" style="background: #ff5522;"></span>Fire<span class="key-hint">3</span>
+      </button>
+      <button class="el-btn" data-el="4">
+        <span class="swatch" style="background: #6e4a2d;"></span>Wood<span class="key-hint">4</span>
+      </button>
+      <button class="el-btn" data-el="6">
+        <span class="swatch" style="background: #44444c;"></span>Gunpowder<span class="key-hint">5</span>
+      </button>
+      <button class="el-btn" data-el="7">
+        <span class="swatch" style="background: #ffd700;"></span>Gold<span class="key-hint">6</span>
+      </button>
+      <button class="el-btn" data-el="0">
+        <span class="swatch" style="background: #141418;"></span>Eraser<span class="key-hint">7</span>
+      </button>
+    </aside>
+  </div>
+
   <div id="status" class="status"></div>
 
   <script>
@@ -146,13 +226,29 @@
       }, 2200);
     }
 
-    // Element & Brush UI
-    document.querySelectorAll("button[data-el]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("button[data-el]").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        currentElement = Number(btn.dataset.el);
+    function selectElement(el) {
+      currentElement = el;
+      document.querySelectorAll(".el-btn").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.el) === el);
       });
+    }
+
+    // Element & Brush UI
+    document.querySelectorAll(".el-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectElement(Number(btn.dataset.el));
+      });
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT") return;
+      const keyMap = { "1": SAND, "2": WATER, "3": FIRE, "4": WOOD, "5": GUNPOWDER, "6": GOLD, "7": EMPTY };
+      if (keyMap[e.key] !== undefined) {
+        selectElement(keyMap[e.key]);
+      } else if (e.code === "Space") {
+        e.preventDefault();
+        pauseBtn.click();
+      }
     });
 
     document.getElementById("brush").addEventListener("input", (e) => {
@@ -357,16 +453,22 @@
             const target = grid[ni];
             const distRatio = Math.sqrt(distSq) / radius;
 
-            // Gold resists explosions completely
-            if (target === GOLD) {
-              continue;
-            }
-
             if (target === GUNPOWDER) {
               grid[ni] = FIRE;
               life[ni] = 10 + ((Math.random() * 12) | 0);
               updated[ni] = 1;
               enqueueExplosion(nx, ny, radius);
+              continue;
+            }
+
+            // Gold burns in gunpowder explosions (closer to center = more likely to ignite)
+            if (target === GOLD) {
+              if (Math.random() < 0.85 - distRatio * 0.55) {
+                grid[ni] = FIRE;
+                colorGrid[ni] = varyColor(0xff44ddff, 25);
+                life[ni] = 14 + ((Math.random() * 16) | 0);
+                updated[ni] = 1;
+              }
               continue;
             }
 
