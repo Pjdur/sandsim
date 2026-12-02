@@ -157,7 +157,7 @@
         <span class="swatch" style="background: #44444c;"></span>Gunpowder<span class="key-hint">5</span>
       </button>
       <button class="el-btn" data-el="7">
-        <span class="swatch" style="background: #e6b822;"></span>Gold<span class="key-hint">6</span>
+        <span class="swatch" style="background: #ffaa00;"></span>Gold<span class="key-hint">6</span>
       </button>
       <button class="el-btn" data-el="0">
         <span class="swatch" style="background: #141418;"></span>Eraser<span class="key-hint">7</span>
@@ -184,8 +184,8 @@
       [WOOD]:        0xff2d4a6e,
       [SMOKE]:       0xff666666,
       [GUNPOWDER]:   0xff3c3c44,
-      [GOLD]:        0xff22b8e6,
-      [MOLTEN_GOLD]: 0xff009dff,
+      [GOLD]:        0xff00aaff, // warm orange-gold (#ffaa00)
+      [MOLTEN_GOLD]: 0xff0077ff, // deep glowing orange-red (#ff7700)
     };
 
     const FIRE_TEMP = 1.3;
@@ -198,14 +198,13 @@
     const MELT_SPEED = 0.06;
     const FREEZE_SPEED = 0.08;
 
-    // Warm blackbody incandescence ramp: deep ember -> rich orange -> bright molten gold -> hot white-gold
     const GLOW_STOPS = [
-      [0.25,  70,  16,   2],
-      [0.45, 165,  45,   4],
-      [0.62, 225,  92,  10],
-      [0.78, 250, 152,  24],
-      [0.92, 255, 204,  86],
-      [1.05, 255, 240, 185]
+      [0.25, 220,  85,   0],
+      [0.45, 240,  75,   0],
+      [0.62, 255,  95,   5],
+      [0.78, 255, 130,  15],
+      [0.92, 255, 175,  45],
+      [1.05, 255, 220, 120]
     ];
 
     const canvas = document.getElementById("sim");
@@ -404,21 +403,20 @@
       return [last[1], last[2], last[3]];
     }
 
-    // Rich 24k gold bullion base (#e6b822) with subtle specular glints & warm amber grain,
-    // smoothly blending into blackbody incandescence as temperature rises.
+    // Warm orange-gold base (#ffaa00) with rich amber grain & golden glints
     function goldColor(t, grainVal, isMolten = false) {
       let r, g, b;
       if (grainVal > 16) {
-        // Warm specular highlight glint
-        r = 250; g = 224; b = 122;
+        // Warm bright golden glint
+        r = 255; g = 212; b = 45;
       } else if (grainVal < -16) {
-        // Deep antique/bronze-gold shadow grain
-        r = 166; g = 122; b = 22;
+        // Deep warm amber-orange shadow grain
+        r = 220; g = 122; b = 0;
       } else {
-        // Rich 24k gold base (230, 184, 34) with subtle metallic variation
-        r = 230 + grainVal;
-        g = 184 + ((grainVal * 4) / 5) | 0;
-        b = Math.max(8, 34 + (grainVal >> 1));
+        // Warm orange-gold base (255, 170, 0)
+        r = Math.min(255, 250 + (grainVal >> 1));
+        g = 170 + grainVal;
+        b = Math.max(0, grainVal >> 1);
       }
 
       if (isMolten || t > 0.25) {
@@ -431,8 +429,8 @@
         if (isMolten || t > 0.5) {
           const shimmer = ((Math.random() * 16) | 0) - 8;
           r += shimmer;
-          g += shimmer * 0.8;
-          b += shimmer * 0.4;
+          g += shimmer * 0.75;
+          b += shimmer * 0.3;
         }
       }
 
