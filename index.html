@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Falling Sand Simulation</title>
+  <title>Falling Sand Simulation - Experience Pack</title>
   <style>
     * {
       box-sizing: border-box;
@@ -37,7 +37,7 @@
       flex-wrap: wrap;
     }
     .sidebar {
-      width: 170px;
+      width: 176px;
       background: #1a1a21;
       border: 2px solid #2e2e38;
       border-radius: 6px;
@@ -122,6 +122,71 @@
       min-height: 18px;
       text-align: center;
     }
+    .tutorial-panel {
+      display: none;
+      margin-top: 12px;
+      width: 100%;
+      max-width: 910px;
+      background: #1a1a21;
+      border: 2px solid #2e2e38;
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .tutorial-panel.open {
+      display: block;
+    }
+    .tutorial-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .tutorial-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .tutorial-steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 10px;
+    }
+    .step-card {
+      background: #22222b;
+      border: 1px solid #32323e;
+      border-radius: 6px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .step-card h4 {
+      margin: 0;
+      font-size: 13px;
+      color: #ffd066;
+    }
+    .step-card p {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #c6c9d6;
+    }
+    .step-card button {
+      align-self: flex-start;
+      margin-top: auto;
+      background: #2f2f3c;
+      color: #eee;
+      border: 1px solid #454556;
+      padding: 4px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .step-card button:hover {
+      background: #3d3d4e;
+    }
   </style>
 </head>
 <body>
@@ -131,6 +196,7 @@
     </label>
     <button id="pause" class="ctrl-btn">Pause</button>
     <button id="stepBtn" class="ctrl-btn">Step</button>
+    <button id="tutorialBtn" class="ctrl-btn">Tutorial</button>
     <button id="save" class="ctrl-btn">Save</button>
     <button id="load" class="ctrl-btn">Load</button>
     <button id="clear" class="ctrl-btn">Clear</button>
@@ -159,21 +225,55 @@
       <button class="el-btn" data-el="7">
         <span class="swatch" style="background: #ffaa00;"></span>Gold<span class="key-hint">6</span>
       </button>
+      <button class="el-btn" data-el="9">
+        <span class="swatch" style="background: #7c5828;"></span>Oil<span class="key-hint">7</span>
+      </button>
+      <button class="el-btn" data-el="10">
+        <span class="swatch" style="background: #b8d4e8;"></span>Steam<span class="key-hint">8</span>
+      </button>
+      <button class="el-btn" data-el="11">
+        <span class="swatch" style="background: #9ad8eb;"></span>Glass<span class="key-hint">9</span>
+      </button>
       <button class="el-btn" data-el="0">
-        <span class="swatch" style="background: #141418;"></span>Eraser<span class="key-hint">7</span>
+        <span class="swatch" style="background: #141418;"></span>Eraser<span class="key-hint">0</span>
       </button>
     </aside>
   </div>
 
   <div id="status" class="status"></div>
 
+  <section id="tutorialPanel" class="tutorial-panel" aria-label="Interactive Tutorial">
+    <div class="tutorial-header">
+      <div class="tutorial-title">Experience Pack Mini-Lab &amp; Tutorial</div>
+      <button id="closeTutorial" class="ctrl-btn">Hide</button>
+    </div>
+    <div class="tutorial-steps">
+      <div class="step-card">
+        <h4>1. Sand-to-Glass Furnace</h4>
+        <p>Pack a basin of Sand and heat it with sustained Fire or Molten Gold. Once a sand grain passes the glass-melting threshold, it fuses into solid Glass.</p>
+        <button id="demoGlass">Load Demo</button>
+      </div>
+      <div class="step-card">
+        <h4>2. Oil Slick &amp; Steam Cycle</h4>
+        <p>Oil floats on Water and ignites easily when heated. Water boiled by heat turns into rising Steam that condenses back into Water near the ceiling.</p>
+        <button id="demoSteam">Load Demo</button>
+      </div>
+      <div class="step-card">
+        <h4>3. Cupellation &amp; Blasts</h4>
+        <p>Use heat and Gunpowder blasts to melt Gold and burn away Wood or Oil, letting heavy molten gold settle and cool into a clean golden layer.</p>
+        <button id="demoGold">Load Demo</button>
+      </div>
+    </div>
+  </section>
+
   <script>
     const WIDTH = 240;
     const HEIGHT = 160;
     const SCALE = 3;
-    const STORAGE_KEY = "falling_sand_save_v2";
+    const STORAGE_KEY = "falling_sand_save_v3";
 
-    const EMPTY = 0, SAND = 1, WATER = 2, FIRE = 3, WOOD = 4, SMOKE = 5, GUNPOWDER = 6, GOLD = 7, MOLTEN_GOLD = 8;
+    const EMPTY = 0, SAND = 1, WATER = 2, FIRE = 3, WOOD = 4, SMOKE = 5,
+          GUNPOWDER = 6, GOLD = 7, MOLTEN_GOLD = 8, OIL = 9, STEAM = 10, GLASS = 11;
 
     // 32-bit ABGR colors (little-endian)
     const BASE_COLORS = {
@@ -186,17 +286,25 @@
       [GUNPOWDER]:   0xff3c3c44,
       [GOLD]:        0xff00aaff, // warm orange-gold (#ffaa00)
       [MOLTEN_GOLD]: 0xff0077ff, // deep glowing orange-red (#ff7700)
+      [OIL]:         0xff28587c, // dark amber-brown oil
+      [STEAM]:       0xffe8d4b8, // pale vapor
+      [GLASS]:       0xffebd89a, // glassy cyan-ice tint
     };
 
     const FIRE_TEMP = 1.3;
     const MELT_POINT = 0.78;
     const FREEZE_POINT = 0.42;
-    const HEAT_RATE = 0.007;
-    const COND_RATE = 0.004;
-    const CONV_RATE = 0.02;
-    const COOL_RATE = 0.001;
-    const MELT_SPEED = 0.06;
-    const FREEZE_SPEED = 0.08;
+    const GLASS_MELT_TEMP = 1.05;
+    const WOOD_IGNITE_TEMP = 0.85;
+    const OIL_IGNITE_TEMP = 0.58;
+    const WATER_BOIL_TEMP = 0.75;
+
+    const HEAT_RATE = 0.008;
+    const COND_RATE = 0.005;
+    const CONV_RATE = 0.022;
+    const COOL_RATE = 0.0014;
+    const MELT_SPEED = 0.065;
+    const FREEZE_SPEED = 0.085;
 
     const GLOW_STOPS = [
       [0.25, 220,  85,   0],
@@ -221,7 +329,7 @@
     const colorGrid = new Uint32Array(WIDTH * HEIGHT);
     const life = new Uint8Array(WIDTH * HEIGHT);
     const updated = new Uint8Array(WIDTH * HEIGHT);
-    const temp = new Float32Array(WIDTH * HEIGHT);
+    const cellTemp = new Float32Array(WIDTH * HEIGHT);
     const grain = new Int8Array(WIDTH * HEIGHT);
 
     const blastQueue = [];
@@ -242,13 +350,15 @@
 
     const statusEl = document.getElementById("status");
     const pauseBtn = document.getElementById("pause");
+    const tutorialPanel = document.getElementById("tutorialPanel");
+    const tutorialBtn = document.getElementById("tutorialBtn");
 
     function setStatus(msg) {
       statusEl.textContent = msg;
       clearTimeout(statusTimeout);
       statusTimeout = setTimeout(() => {
         statusEl.textContent = "";
-      }, 2200);
+      }, 2400);
     }
 
     function selectElement(el) {
@@ -266,7 +376,10 @@
 
     window.addEventListener("keydown", (e) => {
       if (e.target.tagName === "INPUT") return;
-      const keyMap = { "1": SAND, "2": WATER, "3": FIRE, "4": WOOD, "5": GUNPOWDER, "6": GOLD, "7": EMPTY };
+      const keyMap = {
+        "1": SAND, "2": WATER, "3": FIRE, "4": WOOD,
+        "5": GUNPOWDER, "6": GOLD, "7": OIL, "8": STEAM, "9": GLASS, "0": EMPTY
+      };
       if (keyMap[e.key] !== undefined) {
         selectElement(keyMap[e.key]);
       } else if (e.code === "Space") {
@@ -294,6 +407,78 @@
       stepOnce = true;
     });
 
+    tutorialBtn.addEventListener("click", () => {
+      const open = tutorialPanel.classList.toggle("open");
+      tutorialBtn.classList.toggle("active", open);
+    });
+
+    document.getElementById("closeTutorial").addEventListener("click", () => {
+      tutorialPanel.classList.remove("open");
+      tutorialBtn.classList.remove("active");
+    });
+
+    function clearWorld() {
+      grid.fill(EMPTY);
+      life.fill(0);
+      cellTemp.fill(0);
+      grain.fill(0);
+      colorGrid.fill(BASE_COLORS[EMPTY]);
+    }
+
+    function fillRect(x0, y0, x1, y1, type, heat = 0) {
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) continue;
+          const idx = y * WIDTH + x;
+          grid[idx] = type;
+          grain[idx] = (Math.random() * 45 - 22) | 0;
+          cellTemp[idx] = heat;
+          if (type === GOLD) {
+            colorGrid[idx] = goldColor(heat, grain[idx], false);
+          } else if (type === MOLTEN_GOLD) {
+            colorGrid[idx] = goldColor(Math.max(heat, 0.85), grain[idx], true);
+          } else if (type === GLASS) {
+            colorGrid[idx] = varyColor(BASE_COLORS[GLASS], 10);
+          } else if (type === EMPTY) {
+            colorGrid[idx] = BASE_COLORS[EMPTY];
+          } else {
+            colorGrid[idx] = varyColor(BASE_COLORS[type], type === GUNPOWDER ? 10 : 18);
+          }
+          life[idx] = type === FIRE ? 30 + ((Math.random() * 25) | 0) :
+                    type === SMOKE ? 40 + ((Math.random() * 30) | 0) :
+                    type === STEAM ? 90 + ((Math.random() * 60) | 0) : 0;
+        }
+      }
+    }
+
+    document.getElementById("demoGlass").addEventListener("click", () => {
+      clearWorld();
+      // Glass-lined crucible holding sand with fire beneath
+      fillRect(85, 85, 155, 90, GLASS);
+      fillRect(85, 65, 90, 85, GLASS);
+      fillRect(150, 65, 155, 85, GLASS);
+      fillRect(94, 70, 146, 84, SAND);
+      fillRect(92, 92, 148, 96, FIRE, 1.3);
+      setStatus("Loaded Sand-to-Glass Furnace demo.");
+    });
+
+    document.getElementById("demoSteam").addEventListener("click", () => {
+      clearWorld();
+      fillRect(50, 115, 190, 140, WATER);
+      fillRect(60, 107, 135, 114, OIL);
+      fillRect(155, 109, 162, 114, FIRE, 1.3);
+      setStatus("Loaded Oil Slick & Steam Cycle demo.");
+    });
+
+    document.getElementById("demoGold").addEventListener("click", () => {
+      clearWorld();
+      fillRect(70, 125, 170, 130, GOLD);
+      fillRect(75, 115, 165, 124, WOOD, 0.7);
+      fillRect(105, 107, 135, 114, GUNPOWDER);
+      fillRect(118, 102, 122, 106, FIRE, 1.3);
+      setStatus("Loaded Gold Cupellation & Blast demo.");
+    });
+
     document.getElementById("save").addEventListener("click", () => {
       try {
         const payload = JSON.stringify({
@@ -302,7 +487,7 @@
           grid: Array.from(grid),
           colorGrid: Array.from(colorGrid),
           life: Array.from(life),
-          temp: Array.from(temp, (v) => Math.round(v * 1000) / 1000),
+          temp: Array.from(cellTemp, (v) => Math.round(v * 1000) / 1000),
           grain: Array.from(grain),
         });
         localStorage.setItem(STORAGE_KEY, payload);
@@ -327,8 +512,8 @@
         grid.set(data.grid);
         colorGrid.set(data.colorGrid);
         life.set(data.life);
-        if (Array.isArray(data.temp)) temp.set(data.temp);
-        else temp.fill(0);
+        if (Array.isArray(data.temp)) cellTemp.set(data.temp);
+        else cellTemp.fill(0);
         if (Array.isArray(data.grain)) grain.set(data.grain);
         updated.fill(0);
         setStatus("Loaded saved scene.");
@@ -338,11 +523,7 @@
     });
 
     document.getElementById("clear").addEventListener("click", () => {
-      grid.fill(EMPTY);
-      life.fill(0);
-      temp.fill(0);
-      grain.fill(0);
-      colorGrid.fill(BASE_COLORS[EMPTY]);
+      clearWorld();
       setStatus("Cleared canvas.");
     });
 
@@ -403,17 +584,13 @@
       return [last[1], last[2], last[3]];
     }
 
-    // Warm orange-gold base (#ffaa00) with rich amber grain & golden glints
     function goldColor(t, grainVal, isMolten = false) {
       let r, g, b;
       if (grainVal > 16) {
-        // Warm bright golden glint
         r = 255; g = 212; b = 45;
       } else if (grainVal < -16) {
-        // Deep warm amber-orange shadow grain
         r = 220; g = 122; b = 0;
       } else {
-        // Warm orange-gold base (255, 170, 0)
         r = Math.min(255, 250 + (grainVal >> 1));
         g = 170 + grainVal;
         b = Math.max(0, grainVal >> 1);
@@ -447,9 +624,11 @@
 
       grid[i] = type;
       grain[i] = (Math.random() * 45 - 22) | 0;
-      temp[i] = 0;
+      cellTemp[i] = type === FIRE ? FIRE_TEMP : 0;
       if (type === GOLD) {
         colorGrid[i] = goldColor(0, grain[i], false);
+      } else if (type === GLASS) {
+        colorGrid[i] = varyColor(BASE_COLORS[GLASS], 10);
       } else if (type === EMPTY) {
         colorGrid[i] = BASE_COLORS[EMPTY];
       } else {
@@ -457,11 +636,13 @@
         colorGrid[i] = varyColor(BASE_COLORS[type], jitter);
       }
       life[i] = type === FIRE ? 25 + ((Math.random() * 35) | 0) :
-                type === SMOKE ? 40 + ((Math.random() * 40) | 0) : 0;
+                type === SMOKE ? 40 + ((Math.random() * 40) | 0) :
+                type === STEAM ? 90 + ((Math.random() * 60) | 0) : 0;
     }
 
     function stampCircle(cx, cy) {
-      const solidBrush = currentElement === WOOD || currentElement === GOLD || currentElement === EMPTY;
+      const solidBrush = currentElement === WOOD || currentElement === GOLD ||
+                         currentElement === GLASS || currentElement === EMPTY;
       for (let dy = -brushSize; dy <= brushSize; dy++) {
         for (let dx = -brushSize; dx <= brushSize; dx++) {
           if (dx * dx + dy * dy <= brushSize * brushSize) {
@@ -495,19 +676,19 @@
       const tmpType = grid[a];
       const tmpColor = colorGrid[a];
       const tmpLife = life[a];
-      const tmpTemp = temp[a];
+      const tmpTemp = cellTemp[a];
       const tmpGrain = grain[a];
 
       grid[a] = grid[b];
       colorGrid[a] = colorGrid[b];
       life[a] = life[b];
-      temp[a] = temp[b];
+      cellTemp[a] = cellTemp[b];
       grain[a] = grain[b];
 
       grid[b] = tmpType;
       colorGrid[b] = tmpColor;
       life[b] = tmpLife;
-      temp[b] = tmpTemp;
+      cellTemp[b] = tmpTemp;
       grain[b] = tmpGrain;
 
       updated[a] = 1;
@@ -523,79 +704,117 @@
       return grid[y * WIDTH + x];
     }
 
+    // Temperature diffusion, combustion, sand-to-glass fusion, and gold melting
     function heatPass() {
       const N = WIDTH * HEIGHT;
       for (let i = 0; i < N; i++) {
         const type = grid[i];
-        if (type !== GOLD && type !== MOLTEN_GOLD) continue;
-
-        let t = temp[i];
-        const x = i % WIDTH;
-
-        if (x > 0) {
-          const nt = grid[i - 1];
-          if (nt === FIRE) t += HEAT_RATE * (FIRE_TEMP - t);
-          else if ((nt === GOLD || nt === MOLTEN_GOLD) && temp[i - 1] > t) {
-            t += (type === MOLTEN_GOLD && nt === MOLTEN_GOLD ? CONV_RATE : COND_RATE) * (temp[i - 1] - t);
-          }
-        }
-        if (x < WIDTH - 1) {
-          const nt = grid[i + 1];
-          if (nt === FIRE) t += HEAT_RATE * (FIRE_TEMP - t);
-          else if ((nt === GOLD || nt === MOLTEN_GOLD) && temp[i + 1] > t) {
-            t += (type === MOLTEN_GOLD && nt === MOLTEN_GOLD ? CONV_RATE : COND_RATE) * (temp[i + 1] - t);
-          }
-        }
-        if (i >= WIDTH) {
-          const nt = grid[i - WIDTH];
-          if (nt === FIRE) t += HEAT_RATE * (FIRE_TEMP - t);
-          else if ((nt === GOLD || nt === MOLTEN_GOLD) && temp[i - WIDTH] > t) {
-            t += (type === MOLTEN_GOLD && nt === MOLTEN_GOLD ? CONV_RATE : COND_RATE) * (temp[i - WIDTH] - t);
-          }
-        }
-        if (i + WIDTH < N) {
-          const nt = grid[i + WIDTH];
-          if (nt === FIRE) t += HEAT_RATE * (FIRE_TEMP - t);
-          else if ((nt === GOLD || nt === MOLTEN_GOLD) && temp[i + WIDTH] > t) {
-            t += (type === MOLTEN_GOLD && nt === MOLTEN_GOLD ? CONV_RATE : COND_RATE) * (temp[i + WIDTH] - t);
-          }
+        if (type === EMPTY) {
+          if (cellTemp[i] > 0) cellTemp[i] = Math.max(0, cellTemp[i] - COOL_RATE * 2);
+          continue;
         }
 
-        t -= COOL_RATE * t;
-        if (t < 0) t = 0;
-        temp[i] = t;
-
-        if (type === GOLD) {
-          if (t > MELT_POINT && Math.random() < (t - MELT_POINT) * MELT_SPEED) {
-            grid[i] = MOLTEN_GOLD;
-            updated[i] = 1;
-          }
-        } else if (t < FREEZE_POINT) {
-          let edge = false;
+        let t = cellTemp[i];
+        if (type === FIRE) {
+          t = FIRE_TEMP;
+        } else {
+          const x = i % WIDTH;
           if (x > 0) {
             const nt = grid[i - 1];
-            if (nt === GOLD || nt === EMPTY) edge = true;
+            if (nt === FIRE) t += HEAT_RATE * (FIRE_TEMP - t);
+            else if ((nt === GOLD || nt === MOLTEN_GOLD) && cellTemp[i - 1] > t) {
+              t += (type === MOLTEN_GOLD && nt === MOLTEN_GOLD ? CONV_RATE : COND_RATE) * (cellTemp[i - 1] - t);
+            } else if (cellTemp[i - 1] > t + 0.08) {
+              t += 0.015 * (cellTemp[i - 1] - t);
+            }
           }
-          if (!edge && x < WIDTH - 1) {
+          if (x < WIDTH - 1) {
             const nt = grid[i + 1];
-            if (nt === GOLD || nt === EMPTY) edge = true;
+            if (nt === FIRE) t += HEAT_RATE * (FIRE_TEMP - t);
+            else if ((nt === GOLD || nt === MOLTEN_GOLD) && cellTemp[i + 1] > t) {
+              t += (type === MOLTEN_GOLD && nt === MOLTEN_GOLD ? CONV_RATE : COND_RATE) * (cellTemp[i + 1] - t);
+            } else if (cellTemp[i + 1] > t + 0.08) {
+              t += 0.015 * (cellTemp[i + 1] - t);
+            }
           }
-          if (!edge && i >= WIDTH) {
+          if (i >= WIDTH) {
             const nt = grid[i - WIDTH];
-            if (nt === GOLD || nt === EMPTY) edge = true;
+            if (nt === FIRE) t += HEAT_RATE * (FIRE_TEMP - t);
+            else if ((nt === GOLD || nt === MOLTEN_GOLD) && cellTemp[i - WIDTH] > t) {
+              t += (type === MOLTEN_GOLD && nt === MOLTEN_GOLD ? CONV_RATE : COND_RATE) * (cellTemp[i - WIDTH] - t);
+            } else if (cellTemp[i - WIDTH] > t + 0.08) {
+              t += 0.015 * (cellTemp[i - WIDTH] - t);
+            }
           }
-          if (!edge && i + WIDTH < N) {
+          if (i + WIDTH < N) {
             const nt = grid[i + WIDTH];
-            if (nt === GOLD || nt === EMPTY) edge = true;
+            if (nt === FIRE) t += HEAT_RATE * (FIRE_TEMP - t);
+            else if ((nt === GOLD || nt === MOLTEN_GOLD) && cellTemp[i + WIDTH] > t) {
+              t += (type === MOLTEN_GOLD && nt === MOLTEN_GOLD ? CONV_RATE : COND_RATE) * (cellTemp[i + WIDTH] - t);
+            } else if (cellTemp[i + WIDTH] > t + 0.08) {
+              t += 0.015 * (cellTemp[i + 1] - t);
+            }
           }
-          const p = (FREEZE_POINT - t) * FREEZE_SPEED * (edge ? 3 : 1);
-          if (Math.random() < p) {
-            grid[i] = GOLD;
-            updated[i] = 1;
-          }
+
+          t -= COOL_RATE * t;
+          if (t < 0) t = 0;
         }
 
-        colorGrid[i] = goldColor(temp[i], grain[i], grid[i] === MOLTEN_GOLD);
+        cellTemp[i] = t;
+
+        // Thermal combustion & phase changes
+        if (type === WOOD && t > WOOD_IGNITE_TEMP && Math.random() < (t - WOOD_IGNITE_TEMP) * 0.14) {
+          grid[i] = FIRE;
+          life[i] = 40 + ((Math.random() * 35) | 0);
+          updated[i] = 1;
+          continue;
+        }
+
+        if (type === OIL && t > OIL_IGNITE_TEMP && Math.random() < (t - OIL_IGNITE_TEMP) * 0.25) {
+          grid[i] = FIRE;
+          colorGrid[i] = varyColor(0xff1888ff, 20);
+          life[i] = 28 + ((Math.random() * 24) | 0);
+          updated[i] = 1;
+          continue;
+        }
+
+        if (type === SAND && t > GLASS_MELT_TEMP && Math.random() < (t - GLASS_MELT_TEMP) * 0.16) {
+          grid[i] = GLASS;
+          colorGrid[i] = varyColor(BASE_COLORS[GLASS], 10);
+          cellTemp[i] = Math.max(0.35, t * 0.65);
+          updated[i] = 1;
+          continue;
+        }
+
+        if (type === WATER && t > WATER_BOIL_TEMP && Math.random() < (t - WATER_BOIL_TEMP) * 0.18) {
+          grid[i] = STEAM;
+          colorGrid[i] = varyColor(BASE_COLORS[STEAM], 12);
+          life[i] = 85 + ((Math.random() * 55) | 0);
+          updated[i] = 1;
+          continue;
+        }
+
+        if (type === GOLD || type === MOLTEN_GOLD) {
+          const x = i % WIDTH;
+          if (type === GOLD) {
+            if (t > MELT_POINT && Math.random() < (t - MELT_POINT) * MELT_SPEED) {
+              grid[i] = MOLTEN_GOLD;
+              updated[i] = 1;
+            }
+          } else if (t < FREEZE_POINT) {
+            let edge = false;
+            if (x > 0 && (grid[i - 1] === GOLD || grid[i - 1] === EMPTY)) edge = true;
+            if (!edge && x < WIDTH - 1 && (grid[i + 1] === GOLD || grid[i + 1] === EMPTY)) edge = true;
+            if (!edge && i >= WIDTH && (grid[i - WIDTH] === GOLD || grid[i - WIDTH] === EMPTY)) edge = true;
+            if (!edge && i + WIDTH < N && (grid[i + WIDTH] === GOLD || grid[i + WIDTH] === EMPTY)) edge = true;
+            const p = (FREEZE_POINT - t) * FREEZE_SPEED * (edge ? 3 : 1);
+            if (Math.random() < p) {
+              grid[i] = GOLD;
+              updated[i] = 1;
+            }
+          }
+          colorGrid[i] = goldColor(cellTemp[i], grain[i], grid[i] === MOLTEN_GOLD);
+        }
       }
     }
 
@@ -627,6 +846,12 @@
             const target = grid[ni];
             const distRatio = Math.sqrt(distSq) / radius;
 
+            // Blast wave transfers intense heat across the radius
+            const blastHeat = 1.35 - distRatio * 0.75;
+            if (blastHeat > cellTemp[ni]) {
+              cellTemp[ni] = Math.min(1.35, blastHeat);
+            }
+
             if (target === GUNPOWDER) {
               grid[ni] = FIRE;
               life[ni] = 10 + ((Math.random() * 12) | 0);
@@ -636,8 +861,10 @@
             }
 
             if (target === GOLD || target === MOLTEN_GOLD) {
-              const heat = 1.25 - distRatio * 0.8;
-              if (heat > temp[ni]) temp[ni] = Math.min(1.2, heat);
+              continue;
+            }
+
+            if (target === GLASS && distRatio > 0.35 && Math.random() < 0.75) {
               continue;
             }
 
@@ -672,7 +899,7 @@
           const i = y * WIDTH + x;
           const type = grid[i];
 
-          if (type === EMPTY || type === WOOD || type === GOLD || updated[i]) continue;
+          if (type === EMPTY || type === WOOD || type === GOLD || type === GLASS || updated[i]) continue;
 
           const dir = Math.random() < 0.5 ? -1 : 1;
 
@@ -683,7 +910,7 @@
                 for (let nx = x - 1; nx <= x + 1; nx++) {
                   const nType = getType(nx, ny);
                   if (nType === FIRE ||
-                      (nType === MOLTEN_GOLD && temp[ny * WIDTH + nx] > 0.6)) {
+                      (nType === MOLTEN_GOLD && cellTemp[ny * WIDTH + nx] > 0.6)) {
                     ignited = true;
                     break;
                   }
@@ -696,13 +923,13 @@
             }
 
             const below = getType(x, y + 1);
-            if (below === EMPTY || below === WATER) {
+            if (below === EMPTY || below === WATER || below === OIL || below === STEAM) {
               swap(i, (y + 1) * WIDTH + x);
             } else {
               const b1 = getType(x + dir, y + 1);
               const b2 = getType(x - dir, y + 1);
-              if (b1 === EMPTY || b1 === WATER) swap(i, (y + 1) * WIDTH + (x + dir));
-              else if (b2 === EMPTY || b2 === WATER) swap(i, (y + 1) * WIDTH + (x - dir));
+              if (b1 === EMPTY || b1 === WATER || b1 === OIL) swap(i, (y + 1) * WIDTH + (x + dir));
+              else if (b2 === EMPTY || b2 === WATER || b2 === OIL) swap(i, (y + 1) * WIDTH + (x - dir));
             }
           } else if (type === MOLTEN_GOLD) {
             let touchingWater = false;
@@ -710,9 +937,9 @@
               for (let nx = x - 1; nx <= x + 1; nx++) {
                 if (getType(nx, ny) === WATER) {
                   const wi = ny * WIDTH + nx;
-                  grid[wi] = SMOKE;
-                  colorGrid[wi] = varyColor(BASE_COLORS[SMOKE], 20);
-                  life[wi] = 35;
+                  grid[wi] = STEAM;
+                  colorGrid[wi] = varyColor(BASE_COLORS[STEAM], 12);
+                  life[wi] = 85 + ((Math.random() * 45) | 0);
                   updated[wi] = 1;
                   touchingWater = true;
                   break;
@@ -720,12 +947,12 @@
               }
             }
             if (touchingWater) {
-              temp[i] = Math.max(0, temp[i] - 0.22);
-              colorGrid[i] = goldColor(temp[i], grain[i], true);
+              cellTemp[i] = Math.max(0, cellTemp[i] - 0.24);
+              colorGrid[i] = goldColor(cellTemp[i], grain[i], true);
             }
 
             const below = getType(x, y + 1);
-            if (below === WATER || isEmpty(x, y + 1)) {
+            if (below === WATER || below === OIL || isEmpty(x, y + 1)) {
               swap(i, (y + 1) * WIDTH + x);
             } else {
               const diag = Math.random() < 0.5 ? dir : -dir;
@@ -740,7 +967,8 @@
               }
             }
           } else if (type === WATER) {
-            if (isEmpty(x, y + 1)) {
+            const below = getType(x, y + 1);
+            if (below === EMPTY || below === STEAM) {
               swap(i, (y + 1) * WIDTH + x);
             } else if (isEmpty(x + dir, y + 1)) {
               swap(i, (y + 1) * WIDTH + (x + dir));
@@ -751,6 +979,41 @@
             } else if (isEmpty(x - dir, y)) {
               swap(i, y * WIDTH + (x - dir));
             }
+          } else if (type === OIL) {
+            // Oil floats on water and spreads sideways
+            const below = getType(x, y + 1);
+            if (below === EMPTY || below === STEAM) {
+              swap(i, (y + 1) * WIDTH + x);
+            } else if (below === WATER && Math.random() < 0.35) {
+              swap(i, (y + 1) * WIDTH + x);
+            } else if (isEmpty(x + dir, y + 1)) {
+              swap(i, (y + 1) * WIDTH + (x + dir));
+            } else if (isEmpty(x - dir, y + 1)) {
+              swap(i, (y + 1) * WIDTH + (x - dir));
+            } else if (isEmpty(x + dir, y)) {
+              swap(i, y * WIDTH + (x + dir));
+            } else if (isEmpty(x - dir, y)) {
+              swap(i, y * WIDTH + (x - dir));
+            }
+          } else if (type === STEAM) {
+            // Condenses back into water droplets near the top or as life expires
+            if (--life[i] <= 0 || (y < 6 && Math.random() < 0.06)) {
+              grid[i] = WATER;
+              colorGrid[i] = varyColor(BASE_COLORS[WATER], 16);
+              cellTemp[i] = 0.1;
+              life[i] = 0;
+              updated[i] = 1;
+              continue;
+            }
+            if (isEmpty(x, y - 1)) {
+              swap(i, (y - 1) * WIDTH + x);
+            } else if (isEmpty(x + dir, y - 1)) {
+              swap(i, (y - 1) * WIDTH + (x + dir));
+            } else if (isEmpty(x - dir, y - 1)) {
+              swap(i, (y - 1) * WIDTH + (x - dir));
+            } else if (isEmpty(x + dir, y)) {
+              swap(i, y * WIDTH + (x + dir));
+            }
           } else if (type === FIRE) {
             colorGrid[i] = varyColor(Math.random() < 0.3 ? 0xff00aaff : 0xff2244ff, 25);
 
@@ -760,10 +1023,13 @@
                 const nType = getType(nx, ny);
                 if (nType === WATER) {
                   extinguished = true;
-                } else if (nType === WOOD && Math.random() < 0.04) {
+                  const wi = ny * WIDTH + nx;
+                  cellTemp[wi] = Math.max(cellTemp[wi], 0.9);
+                } else if ((nType === WOOD || nType === OIL) && Math.random() < 0.06) {
                   const ni = ny * WIDTH + nx;
                   grid[ni] = FIRE;
-                  life[ni] = 45 + ((Math.random() * 40) | 0);
+                  life[ni] = nType === OIL ? 28 + ((Math.random() * 20) | 0) : 45 + ((Math.random() * 40) | 0);
+                  cellTemp[ni] = FIRE_TEMP;
                   updated[ni] = 1;
                 } else if (nType === GUNPOWDER) {
                   explode(nx, ny, 13);
@@ -775,6 +1041,7 @@
               grid[i] = Math.random() < 0.45 ? SMOKE : EMPTY;
               colorGrid[i] = grid[i] === SMOKE ? varyColor(BASE_COLORS[SMOKE]) : BASE_COLORS[EMPTY];
               life[i] = grid[i] === SMOKE ? 35 : 0;
+              cellTemp[i] = 0.25;
               updated[i] = 1;
               continue;
             }
