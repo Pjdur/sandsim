@@ -170,18 +170,19 @@
     const SCALE = 3;
     const STORAGE_KEY = "falling_sand_save_v1";
 
-    const EMPTY = 0, SAND = 1, WATER = 2, FIRE = 3, WOOD = 4, SMOKE = 5, GUNPOWDER = 6, GOLD = 7;
+    const EMPTY = 0, SAND = 1, WATER = 2, FIRE = 3, WOOD = 4, SMOKE = 5, GUNPOWDER = 6, GOLD = 7, MOLTEN_GOLD = 8;
 
     // 32-bit ABGR colors (little-endian)
     const BASE_COLORS = {
-      [EMPTY]:     0xff0e0b0b,
-      [SAND]:      0xff58c9e6,
-      [WATER]:     0xffeb8c34,
-      [FIRE]:      0xff2255ff,
-      [WOOD]:      0xff2d4a6e,
-      [SMOKE]:     0xff666666,
-      [GUNPOWDER]: 0xff3c3c44,
-      [GOLD]:      0xff00d7ff,
+      [EMPTY]:       0xff0e0b0b,
+      [SAND]:        0xff58c9e6,
+      [WATER]:       0xffeb8c34,
+      [FIRE]:        0xff2255ff,
+      [WOOD]:        0xff2d4a6e,
+      [SMOKE]:       0xff666666,
+      [GUNPOWDER]:   0xff3c3c44,
+      [GOLD]:        0xff00d7ff,
+      [MOLTEN_GOLD]: 0xff009dff,
     };
 
     const canvas = document.getElementById("sim");
@@ -425,6 +426,13 @@
       return grid[y * WIDTH + x];
     }
 
+    function meltGoldCell(idx, distRatio) {
+      grid[idx] = MOLTEN_GOLD;
+      colorGrid[idx] = varyColor(distRatio < 0.4 ? 0xff33bbff : 0xff0088ff, 22);
+      life[idx] = 55 + ((Math.random() * 55) | 0);
+      updated[idx] = 1;
+    }
+
     function enqueueExplosion(x, y, radius = 12) {
       if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return;
       const idx = y * WIDTH + x;
@@ -461,14 +469,17 @@
               continue;
             }
 
-            // Gold burns in gunpowder explosions (closer to center = more likely to ignite)
+            // Gold gets hot and melts into molten gold instead of vaporizing
             if (target === GOLD) {
-              if (Math.random() < 0.85 - distRatio * 0.55) {
-                grid[ni] = FIRE;
-                colorGrid[ni] = varyColor(0xff44ddff, 25);
-                life[ni] = 14 + ((Math.random() * 16) | 0);
-                updated[ni] = 1;
+              if (Math.random() < 0.9 - distRatio * 0.45) {
+                meltGoldCell(ni, distRatio);
               }
+              continue;
+            }
+
+            if (target === MOLTEN_GOLD) {
+              life[ni] = Math.max(life[ni], 50 + ((Math.random() * 40) | 0));
+              colorGrid[ni] = varyColor(0xff22aaff, 20);
               continue;
             }
 
@@ -531,6 +542,46 @@
               const b2 = getType(x - dir, y + 1);
               if (b1 === EMPTY || b1 === WATER) swap(i, (y + 1) * WIDTH + (x + dir));
               else if (b2 === EMPTY || b2 === WATER) swap(i, (y + 1) * WIDTH + (x - dir));
+            }
+          } else if (type === MOLTEN_GOLD) {
+            // Quench into solid gold if touching water
+            let quenched = false;
+            for (let ny = y - 1; ny <= y + 1 && !quenched; ny++) {
+              for (let nx = x - 1; nx <= x + 1; nx++) {
+                if (getType(nx, ny) === WATER) {
+                  const wi = ny * WIDTH + nx;
+                  grid[wi] = SMOKE;
+                  colorGrid[wi] = varyColor(BASE_COLORS[SMOKE], 20);
+                  life[wi] = 35;
+                  updated[wi] = 1;
+                  quenched = true;
+                  break;
+                }
+              }
+            }
+
+            if (quenched || --life[i] <= 0) {
+              grid[i] = GOLD;
+              colorGrid[i] = varyColor(BASE_COLORS[GOLD], 22);
+              life[i] = 0;
+              updated[i] = 1;
+              continue;
+            }
+
+            // Flicker warm molten glow as it cools
+            colorGrid[i] = varyColor(life[i] > 35 ? 0xff22aaff : 0xff0088ee, 18);
+
+            // Heavy, somewhat viscous flow
+            if (isEmpty(x, y + 1)) {
+              swap(i, (y + 1) * WIDTH + x);
+            } else if (isEmpty(x + dir, y + 1)) {
+              swap(i, (y + 1) * WIDTH + (x + dir));
+            } else if (isEmpty(x - dir, y + 1)) {
+              swap(i, (y + 1) * WIDTH + (x - dir));
+            } else if (Math.random() < 0.45 && isEmpty(x + dir, y)) {
+              swap(i, y * WIDTH + (x + dir));
+            } else if (Math.random() < 0.45 && isEmpty(x - dir, y)) {
+              swap(i, y * WIDTH + (x - dir));
             }
           } else if (type === WATER) {
             if (isEmpty(x, y + 1)) {
