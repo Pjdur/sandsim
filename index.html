@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Falling Sand Simulation</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Falling Sand Simulation - Rich Gold Graphics</title>
   <style>
     * {
       box-sizing: border-box;
@@ -112,12 +113,14 @@
       cursor: crosshair;
       background: #0b0b0e;
       display: block;
+      max-width: 100%;
     }
     .status {
       margin-top: 8px;
       font-size: 13px;
       color: #9da0ae;
       min-height: 18px;
+      text-align: center;
     }
   </style>
 </head>
@@ -154,7 +157,7 @@
         <span class="swatch" style="background: #44444c;"></span>Gunpowder<span class="key-hint">5</span>
       </button>
       <button class="el-btn" data-el="7">
-        <span class="swatch" style="background: #ffd700;"></span>Gold<span class="key-hint">6</span>
+        <span class="swatch" style="background: #e6b822;"></span>Gold<span class="key-hint">6</span>
       </button>
       <button class="el-btn" data-el="0">
         <span class="swatch" style="background: #141418;"></span>Eraser<span class="key-hint">7</span>
@@ -168,7 +171,7 @@
     const WIDTH = 240;
     const HEIGHT = 160;
     const SCALE = 3;
-    const STORAGE_KEY = "falling_sand_save_v1";
+    const STORAGE_KEY = "falling_sand_save_v2";
 
     const EMPTY = 0, SAND = 1, WATER = 2, FIRE = 3, WOOD = 4, SMOKE = 5, GUNPOWDER = 6, GOLD = 7, MOLTEN_GOLD = 8;
 
@@ -181,15 +184,35 @@
       [WOOD]:        0xff2d4a6e,
       [SMOKE]:       0xff666666,
       [GUNPOWDER]:   0xff3c3c44,
-      [GOLD]:        0xff00d7ff,
+      [GOLD]:        0xff22b8e6,
       [MOLTEN_GOLD]: 0xff009dff,
     };
+
+    const FIRE_TEMP = 1.3;
+    const MELT_POINT = 0.78;
+    const FREEZE_POINT = 0.42;
+    const HEAT_RATE = 0.007;
+    const COND_RATE = 0.004;
+    const CONV_RATE = 0.02;
+    const COOL_RATE = 0.001;
+    const MELT_SPEED = 0.06;
+    const FREEZE_SPEED = 0.08;
+
+    // Warm blackbody incandescence ramp: deep ember -> rich orange -> bright molten gold -> hot white-gold
+    const GLOW_STOPS = [
+      [0.25,  70,  16,   2],
+      [0.45, 165,  45,   4],
+      [0.62, 225,  92,  10],
+      [0.78, 250, 152,  24],
+      [0.92, 255, 204,  86],
+      [1.05, 255, 240, 185]
+    ];
 
     const canvas = document.getElementById("sim");
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
     canvas.style.width = `${WIDTH * SCALE}px`;
-    canvas.style.height = `${HEIGHT * SCALE}px`;
+    canvas.style.maxWidth = "100%";
 
     const ctx = canvas.getContext("2d");
     const imgData = ctx.createImageData(WIDTH, HEIGHT);
@@ -199,6 +222,8 @@
     const colorGrid = new Uint32Array(WIDTH * HEIGHT);
     const life = new Uint8Array(WIDTH * HEIGHT);
     const updated = new Uint8Array(WIDTH * HEIGHT);
+    const temp = new Float32Array(WIDTH * HEIGHT);
+    const grain = new Int8Array(WIDTH * HEIGHT);
 
     const blastQueue = [];
     const queued = new Uint8Array(WIDTH * HEIGHT);
@@ -234,7 +259,6 @@
       });
     }
 
-    // Element & Brush UI
     document.querySelectorAll(".el-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         selectElement(Number(btn.dataset.el));
@@ -256,7 +280,6 @@
       brushSize = Number(e.target.value);
     });
 
-    // Pause / Step / Save / Load / Clear
     pauseBtn.addEventListener("click", () => {
       isPaused = !isPaused;
       pauseBtn.textContent = isPaused ? "Resume" : "Pause";
@@ -280,6 +303,8 @@
           grid: Array.from(grid),
           colorGrid: Array.from(colorGrid),
           life: Array.from(life),
+          temp: Array.from(temp, (v) => Math.round(v * 1000) / 1000),
+          grain: Array.from(grain),
         });
         localStorage.setItem(STORAGE_KEY, payload);
         setStatus("Saved scene to browser storage.");
@@ -303,6 +328,9 @@
         grid.set(data.grid);
         colorGrid.set(data.colorGrid);
         life.set(data.life);
+        if (Array.isArray(data.temp)) temp.set(data.temp);
+        else temp.fill(0);
+        if (Array.isArray(data.grain)) grain.set(data.grain);
         updated.fill(0);
         setStatus("Loaded saved scene.");
       } catch (err) {
@@ -313,6 +341,8 @@
     document.getElementById("clear").addEventListener("click", () => {
       grid.fill(EMPTY);
       life.fill(0);
+      temp.fill(0);
+      grain.fill(0);
       colorGrid.fill(BASE_COLORS[EMPTY]);
       setStatus("Cleared canvas.");
     });
@@ -320,8 +350,8 @@
     function getMousePos(e) {
       const rect = canvas.getBoundingClientRect();
       return {
-        x: Math.floor((e.clientX - rect.left) / SCALE),
-        y: Math.floor((e.clientY - rect.top) / SCALE),
+        x: Math.floor((e.clientX - rect.left) / (rect.width / WIDTH)),
+        y: Math.floor((e.clientY - rect.top) / (rect.height / HEIGHT)),
       };
     }
 
@@ -357,14 +387,77 @@
       return (0xff << 24) | (b << 16) | (g << 8) | r;
     }
 
+    function glowRGB(t) {
+      const s = GLOW_STOPS;
+      if (t <= s[0][0]) return [s[0][1], s[0][2], s[0][3]];
+      for (let k = 1; k < s.length; k++) {
+        if (t <= s[k][0]) {
+          const f = (t - s[k - 1][0]) / (s[k][0] - s[k - 1][0]);
+          return [
+            s[k - 1][1] + (s[k][1] - s[k - 1][1]) * f,
+            s[k - 1][2] + (s[k][2] - s[k - 1][2]) * f,
+            s[k - 1][3] + (s[k][3] - s[k - 1][3]) * f,
+          ];
+        }
+      }
+      const last = s[s.length - 1];
+      return [last[1], last[2], last[3]];
+    }
+
+    // Rich 24k gold bullion base (#e6b822) with subtle specular glints & warm amber grain,
+    // smoothly blending into blackbody incandescence as temperature rises.
+    function goldColor(t, grainVal, isMolten = false) {
+      let r, g, b;
+      if (grainVal > 16) {
+        // Warm specular highlight glint
+        r = 250; g = 224; b = 122;
+      } else if (grainVal < -16) {
+        // Deep antique/bronze-gold shadow grain
+        r = 166; g = 122; b = 22;
+      } else {
+        // Rich 24k gold base (230, 184, 34) with subtle metallic variation
+        r = 230 + grainVal;
+        g = 184 + ((grainVal * 4) / 5) | 0;
+        b = Math.max(8, 34 + (grainVal >> 1));
+      }
+
+      if (isMolten || t > 0.25) {
+        const gl = glowRGB(isMolten ? Math.max(t, 0.72) : t);
+        const blend = isMolten ? 0.85 : Math.min(1, Math.max(0, (t - 0.25) / 0.35));
+        r += (gl[0] - r) * blend;
+        g += (gl[1] - g) * blend;
+        b += (gl[2] - b) * blend;
+
+        if (isMolten || t > 0.5) {
+          const shimmer = ((Math.random() * 16) | 0) - 8;
+          r += shimmer;
+          g += shimmer * 0.8;
+          b += shimmer * 0.4;
+        }
+      }
+
+      r = Math.min(255, Math.max(0, r | 0));
+      g = Math.min(255, Math.max(0, g | 0));
+      b = Math.min(255, Math.max(0, b | 0));
+      return (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
+    }
+
     function spawnParticle(x, y, type) {
       if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return;
       const i = y * WIDTH + x;
       if (type !== EMPTY && grid[i] !== EMPTY) return;
 
       grid[i] = type;
-      const jitter = type === GUNPOWDER ? 10 : type === GOLD ? 22 : 18;
-      colorGrid[i] = type === EMPTY ? BASE_COLORS[EMPTY] : varyColor(BASE_COLORS[type], jitter);
+      grain[i] = (Math.random() * 45 - 22) | 0;
+      temp[i] = 0;
+      if (type === GOLD) {
+        colorGrid[i] = goldColor(0, grain[i], false);
+      } else if (type === EMPTY) {
+        colorGrid[i] = BASE_COLORS[EMPTY];
+      } else {
+        const jitter = type === GUNPOWDER ? 10 : 18;
+        colorGrid[i] = varyColor(BASE_COLORS[type], jitter);
+      }
       life[i] = type === FIRE ? 25 + ((Math.random() * 35) | 0) :
                 type === SMOKE ? 40 + ((Math.random() * 40) | 0) : 0;
     }
@@ -404,14 +497,20 @@
       const tmpType = grid[a];
       const tmpColor = colorGrid[a];
       const tmpLife = life[a];
+      const tmpTemp = temp[a];
+      const tmpGrain = grain[a];
 
       grid[a] = grid[b];
       colorGrid[a] = colorGrid[b];
       life[a] = life[b];
+      temp[a] = temp[b];
+      grain[a] = grain[b];
 
       grid[b] = tmpType;
       colorGrid[b] = tmpColor;
       life[b] = tmpLife;
+      temp[b] = tmpTemp;
+      grain[b] = tmpGrain;
 
       updated[a] = 1;
       updated[b] = 1;
@@ -426,11 +525,80 @@
       return grid[y * WIDTH + x];
     }
 
-    function meltGoldCell(idx, distRatio) {
-      grid[idx] = MOLTEN_GOLD;
-      colorGrid[idx] = varyColor(distRatio < 0.4 ? 0xff33bbff : 0xff0088ff, 22);
-      life[idx] = 55 + ((Math.random() * 55) | 0);
-      updated[idx] = 1;
+    function heatPass() {
+      const N = WIDTH * HEIGHT;
+      for (let i = 0; i < N; i++) {
+        const type = grid[i];
+        if (type !== GOLD && type !== MOLTEN_GOLD) continue;
+
+        let t = temp[i];
+        const x = i % WIDTH;
+
+        if (x > 0) {
+          const nt = grid[i - 1];
+          if (nt === FIRE) t += HEAT_RATE * (FIRE_TEMP - t);
+          else if ((nt === GOLD || nt === MOLTEN_GOLD) && temp[i - 1] > t) {
+            t += (type === MOLTEN_GOLD && nt === MOLTEN_GOLD ? CONV_RATE : COND_RATE) * (temp[i - 1] - t);
+          }
+        }
+        if (x < WIDTH - 1) {
+          const nt = grid[i + 1];
+          if (nt === FIRE) t += HEAT_RATE * (FIRE_TEMP - t);
+          else if ((nt === GOLD || nt === MOLTEN_GOLD) && temp[i + 1] > t) {
+            t += (type === MOLTEN_GOLD && nt === MOLTEN_GOLD ? CONV_RATE : COND_RATE) * (temp[i + 1] - t);
+          }
+        }
+        if (i >= WIDTH) {
+          const nt = grid[i - WIDTH];
+          if (nt === FIRE) t += HEAT_RATE * (FIRE_TEMP - t);
+          else if ((nt === GOLD || nt === MOLTEN_GOLD) && temp[i - WIDTH] > t) {
+            t += (type === MOLTEN_GOLD && nt === MOLTEN_GOLD ? CONV_RATE : COND_RATE) * (temp[i - WIDTH] - t);
+          }
+        }
+        if (i + WIDTH < N) {
+          const nt = grid[i + WIDTH];
+          if (nt === FIRE) t += HEAT_RATE * (FIRE_TEMP - t);
+          else if ((nt === GOLD || nt === MOLTEN_GOLD) && temp[i + WIDTH] > t) {
+            t += (type === MOLTEN_GOLD && nt === MOLTEN_GOLD ? CONV_RATE : COND_RATE) * (temp[i + WIDTH] - t);
+          }
+        }
+
+        t -= COOL_RATE * t;
+        if (t < 0) t = 0;
+        temp[i] = t;
+
+        if (type === GOLD) {
+          if (t > MELT_POINT && Math.random() < (t - MELT_POINT) * MELT_SPEED) {
+            grid[i] = MOLTEN_GOLD;
+            updated[i] = 1;
+          }
+        } else if (t < FREEZE_POINT) {
+          let edge = false;
+          if (x > 0) {
+            const nt = grid[i - 1];
+            if (nt === GOLD || nt === EMPTY) edge = true;
+          }
+          if (!edge && x < WIDTH - 1) {
+            const nt = grid[i + 1];
+            if (nt === GOLD || nt === EMPTY) edge = true;
+          }
+          if (!edge && i >= WIDTH) {
+            const nt = grid[i - WIDTH];
+            if (nt === GOLD || nt === EMPTY) edge = true;
+          }
+          if (!edge && i + WIDTH < N) {
+            const nt = grid[i + WIDTH];
+            if (nt === GOLD || nt === EMPTY) edge = true;
+          }
+          const p = (FREEZE_POINT - t) * FREEZE_SPEED * (edge ? 3 : 1);
+          if (Math.random() < p) {
+            grid[i] = GOLD;
+            updated[i] = 1;
+          }
+        }
+
+        colorGrid[i] = goldColor(temp[i], grain[i], grid[i] === MOLTEN_GOLD);
+      }
     }
 
     function enqueueExplosion(x, y, radius = 12) {
@@ -469,17 +637,9 @@
               continue;
             }
 
-            // Gold gets hot and melts into molten gold instead of vaporizing
-            if (target === GOLD) {
-              if (Math.random() < 0.9 - distRatio * 0.45) {
-                meltGoldCell(ni, distRatio);
-              }
-              continue;
-            }
-
-            if (target === MOLTEN_GOLD) {
-              life[ni] = Math.max(life[ni], 50 + ((Math.random() * 40) | 0));
-              colorGrid[ni] = varyColor(0xff22aaff, 20);
+            if (target === GOLD || target === MOLTEN_GOLD) {
+              const heat = 1.25 - distRatio * 0.8;
+              if (heat > temp[ni]) temp[ni] = Math.min(1.2, heat);
               continue;
             }
 
@@ -505,6 +665,7 @@
 
     function step() {
       updated.fill(0);
+      heatPass();
 
       for (let y = HEIGHT - 1; y >= 0; y--) {
         const leftToRight = Math.random() < 0.5;
@@ -522,7 +683,9 @@
               let ignited = false;
               for (let ny = y - 1; ny <= y + 1 && !ignited; ny++) {
                 for (let nx = x - 1; nx <= x + 1; nx++) {
-                  if (getType(nx, ny) === FIRE) {
+                  const nType = getType(nx, ny);
+                  if (nType === FIRE ||
+                      (nType === MOLTEN_GOLD && temp[ny * WIDTH + nx] > 0.6)) {
                     ignited = true;
                     break;
                   }
@@ -544,9 +707,8 @@
               else if (b2 === EMPTY || b2 === WATER) swap(i, (y + 1) * WIDTH + (x - dir));
             }
           } else if (type === MOLTEN_GOLD) {
-            // Quench into solid gold if touching water
-            let quenched = false;
-            for (let ny = y - 1; ny <= y + 1 && !quenched; ny++) {
+            let touchingWater = false;
+            for (let ny = y - 1; ny <= y + 1 && !touchingWater; ny++) {
               for (let nx = x - 1; nx <= x + 1; nx++) {
                 if (getType(nx, ny) === WATER) {
                   const wi = ny * WIDTH + nx;
@@ -554,34 +716,30 @@
                   colorGrid[wi] = varyColor(BASE_COLORS[SMOKE], 20);
                   life[wi] = 35;
                   updated[wi] = 1;
-                  quenched = true;
+                  touchingWater = true;
                   break;
                 }
               }
             }
-
-            if (quenched || --life[i] <= 0) {
-              grid[i] = GOLD;
-              colorGrid[i] = varyColor(BASE_COLORS[GOLD], 22);
-              life[i] = 0;
-              updated[i] = 1;
-              continue;
+            if (touchingWater) {
+              temp[i] = Math.max(0, temp[i] - 0.22);
+              colorGrid[i] = goldColor(temp[i], grain[i], true);
             }
 
-            // Flicker warm molten glow as it cools
-            colorGrid[i] = varyColor(life[i] > 35 ? 0xff22aaff : 0xff0088ee, 18);
-
-            // Heavy, somewhat viscous flow
-            if (isEmpty(x, y + 1)) {
+            const below = getType(x, y + 1);
+            if (below === WATER || isEmpty(x, y + 1)) {
               swap(i, (y + 1) * WIDTH + x);
-            } else if (isEmpty(x + dir, y + 1)) {
-              swap(i, (y + 1) * WIDTH + (x + dir));
-            } else if (isEmpty(x - dir, y + 1)) {
-              swap(i, (y + 1) * WIDTH + (x - dir));
-            } else if (Math.random() < 0.45 && isEmpty(x + dir, y)) {
-              swap(i, y * WIDTH + (x + dir));
-            } else if (Math.random() < 0.45 && isEmpty(x - dir, y)) {
-              swap(i, y * WIDTH + (x - dir));
+            } else {
+              const diag = Math.random() < 0.5 ? dir : -dir;
+              if (isEmpty(x + diag, y + 1)) {
+                swap(i, (y + 1) * WIDTH + (x + diag));
+              } else if (isEmpty(x - diag, y + 1)) {
+                swap(i, (y + 1) * WIDTH + (x - diag));
+              } else if (Math.random() < 0.35 && isEmpty(x + dir, y)) {
+                swap(i, y * WIDTH + (x + dir));
+              } else if (Math.random() < 0.35 && isEmpty(x - dir, y)) {
+                swap(i, y * WIDTH + (x - dir));
+              }
             }
           } else if (type === WATER) {
             if (isEmpty(x, y + 1)) {
